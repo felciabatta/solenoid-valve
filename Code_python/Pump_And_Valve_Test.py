@@ -4,11 +4,14 @@ Created on Wed Feb 26 16:54:57 2025
 
 @author: saram
 """
-import serial
 import time
-from RegloICC import RegloICC
-import numpy as np
 from datetime import datetime
+
+import numpy as np
+import serial
+
+from RegloICC import RegloICC
+
 
 def velocity_converter_mu(speed, time='hour'):
     """
@@ -51,7 +54,7 @@ tot_time = 0
 
 
 # Set up serial connection Arduino
-arduino = serial.Serial(port='COM4', baudrate=9600, timeout=1) 
+arduino = serial.Serial(port='COM4', baudrate=9600, timeout=1)
 time.sleep(5)  # Allow Arduino to initialize
 
 print("Setup complete.")
@@ -59,7 +62,7 @@ print("Setup complete.")
 response = arduino.readline().decode().strip()
 if response:
         print(f"Arduino: {response}")
-    
+
 #Set up serial connection Pumps
 
 pump = RegloICC('COM3') # Replace 'COM5' with your actual COM port
@@ -71,7 +74,7 @@ PWM_values =[0,25,50,75,100]#[0,10,20,30,40,50,60,70,80,90,100]#[0,20,40,60,80,1
 durate = [5,3,3,3,8] #
 index = 0
 index_time = 0
- 
+
 last_pwm = None
 last_flow_rate = None
 data_log = []  # Lista per accumulare i dati
@@ -81,13 +84,13 @@ try:
         tot_time += 1
         print(f"Iteration: {tot_time}, PWM: {PWM_values[index]}%")
         duty_cycle =PWM_values[index]
-        
+
         # if tot_time%20 == 0:
         #     flow_rate= 500
         # else:
         #     flow_rate = 150
         flow_rate =180
-        
+
         # Only send PWM command if it changed
         if duty_cycle != last_pwm:
            cmd = apply_pwm(pin, 1, duty_cycle, period)
@@ -110,15 +113,15 @@ try:
                 pump.set_speed_volume_time(channel, flow_rate_conv_1, s, e)
                 pump.start_channel(channel)
                 print(f"Updated pump flow rate to {flow_rate} µL/min")
-           last_flow_rate = flow_rate  # update tracker    
+           last_flow_rate = flow_rate  # update tracker
         #Hour
-        time.sleep(60) 
+        time.sleep(60)
         #MIN
         #time.sleep(60*durate[index])  # Wait for the next cycle
-        #index +=1 
+        #index +=1
         # Stop when PWM reaches 0 or after 10 iterations
         index_time += 1
-        
+
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         data_log.append([timestamp, tot_time, duty_cycle, flow_rate])
         if index_time >= durate[index] * 60:
@@ -131,15 +134,14 @@ try:
 
 except KeyboardInterrupt:
     print("\nManual stop triggered by user.")
-    
+
 finally:
     print("Cleaning up...")
-    
+
     arduino.close()
     for channel in channels:
         pump.stop_channel(channel)
-    del pump    
+    del pump
     #SALVA DATI NUMPY
     np.save("experiment_log.npy", np.array(data_log))
     print("Dati salvati in experiment_log.npy")
-   
