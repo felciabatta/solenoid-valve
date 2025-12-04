@@ -10,7 +10,7 @@ from datetime import datetime
 import numpy as np
 import serial
 
-from RegloICC import RegloICC
+from src.pump import RegloICC
 
 
 def velocity_converter_mu(speed, time='hour'):
