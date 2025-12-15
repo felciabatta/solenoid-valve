@@ -6,20 +6,8 @@ from datetime import datetime
 import numpy as np
 import serial
 
-from src.pump import RegloICC, velocity_converter_mu
-
-
-def apply_pwm(pin, ison, duty_cycle, period):
-    """
-    Format the PWM command as 'PWMpppsbsdddsrrr;'
-    ppp = pin (2,3,4),
-    b = ison,
-    ddd = duty cycle (0-100),
-    rrrrr = period (100-10000)
-    """
-    # Ensure proper spacing
-    cmd = f"PWM{pin:03d} {ison:01d} {duty_cycle:03d} {period:05d};"
-    return cmd
+from .pump import RegloICC, velocity_converter_mu
+from .valve import apply_pwm
 
 
 def main():
