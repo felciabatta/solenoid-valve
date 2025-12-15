@@ -6,29 +6,7 @@ from datetime import datetime
 import numpy as np
 import serial
 
-from src.pump import RegloICC
-
-
-def velocity_converter_mu(speed, time="hour"):
-    """
-    Convert flow rate in μL/min to pump-compatible mmmmse format.
-    Returns (mmmm, '-', exponent).
-    """
-    # Convert time to minutes if needed
-    time_factors = {"min": 1, "hour": 60}
-
-    if time not in time_factors:
-        raise ValueError("Invalid time unit. Use 'min' or 'hour'.")
-
-    flow_uL_min = speed / time_factors[time]
-
-    for exponent in range(1, 4):
-        scaled = flow_uL_min * 10**exponent
-        if abs(scaled - round(scaled)) < 1e-6:
-            return int(round(scaled)), "-", exponent
-
-    # Default to exponent 3
-    return int(round(flow_uL_min * 1000)), "-", 3
+from src.pump import RegloICC, velocity_converter_mu
 
 
 def apply_pwm(pin, ison, duty_cycle, period):
@@ -74,7 +52,7 @@ def main():
     index = 0
     index_time = 0
 
-    last_pwm = None
+    pwm_pre = None
     last_flow_rate = None
     data_log = []  # Lista per accumulare i dati
 
@@ -91,11 +69,11 @@ def main():
             flow_rate = 180
 
             # Only send PWM command if it changed
-            if duty_cycle != last_pwm:
+            if duty_cycle != pwm_pre:
                 cmd = apply_pwm(pin, 1, duty_cycle, period)
                 print(f"Sending PWM: {cmd}")
                 arduino.write(cmd.encode())
-                last_pwm = duty_cycle  # update tracker
+                pwm_pre = duty_cycle  # update tracker
 
                 response = arduino.readline().decode().strip()
                 if response:
