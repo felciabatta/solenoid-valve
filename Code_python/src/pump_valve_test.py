@@ -72,7 +72,7 @@ def main():
             # Only update pump if flow rate changed
             if flow_rate != last_flow_rate:
                 flow_rate_conv_1, s, e = velocity_converter_mu(
-                    flow_rate, time="min"
+                    flow_rate, unit="min"
                 )
                 for channel in channels:
                     pump.set_direction(channel, 1)
