@@ -4,7 +4,7 @@ import time
 
 from serial import Serial
 
-from python.pump import get_port
+from .pump import get_port
 
 
 class ArduinoValveBoard:
@@ -17,7 +17,7 @@ class ArduinoValveBoard:
         time.sleep(5)  # Allow Arduino to initialize
         print(f"Connected to Arduino on {self.com}")
 
-    def pwm_command(self, pin, is_active, duty_cycle, period):
+    def pwm_command(self, pin=2, is_active=True, duty_cycle=0, period=10000):
         """Format the PWM command as `PWMppp b ddd rrrrr;`
         - ppp = pin {2,3,4,5}
         - b = is_active
@@ -29,7 +29,7 @@ class ArduinoValveBoard:
         cmd = f"PWM{pin:03d} {is_active:01d} {duty_cycle:03d} {period:05d};"
         return cmd
 
-    def set_pwm(self, pin, is_active, duty_cycle, period):
+    def set_pwm(self, pin=2, is_active=True, duty_cycle=0, period=10000):
         """Send a PWM command to the Arduino."""
 
         cmd = self.pwm_command(pin, is_active, duty_cycle, period)
