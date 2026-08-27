@@ -4,7 +4,7 @@ import time
 
 from serial import Serial
 
-from .pump import get_port
+from .utils import get_port
 
 
 class ArduinoValveBoard:
