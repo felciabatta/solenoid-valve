@@ -12,7 +12,7 @@ class ArduinoValveBoard:
         """Initialize the Arduino connection."""
 
         # SET UP SERIAL CONNECTION TO ARDUINO
-        self.com = get_port(com)
+        self.com = get_port(com, description="Arduino Nano Every")
         self.serial = Serial(self.com, baudrate=9600, timeout=1)
         time.sleep(5)  # Allow Arduino to initialize
         print(f"Connected to Arduino on {self.com}")
