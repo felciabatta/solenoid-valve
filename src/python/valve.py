@@ -1,25 +1,24 @@
 """Controlling an external Arduino-based valve."""
 
-from datetime import datetime
 import time
-from pandas import concat as pdcat
+from datetime import datetime
 
 from numpy import clip
-from serial import Serial
 from pandas import DataFrame
+from pandas import concat as pdcat
+from serial import Serial
 
 from .utils import get_port
-
-DUTY_MIN = 0
-DUTY_MAX = 100
-PERIOD_MIN = 0
-PERIOD_MAX = 99999  # milli seconds
 
 
 class ThreewaySolenoidValve:
     _current_request = ""
     _current_response = ""
     _autosend = False
+    DUTY_MIN = 0
+    DUTY_MAX = 100
+    PERIOD_MIN = 0
+    PERIOD_MAX = 99999  # milli seconds
 
     def __init__(
         self,
@@ -73,7 +72,10 @@ class ThreewaySolenoidValve:
 
     @enable.setter
     def enable(self, value):
-        self._enable = bool(value)
+        enable = bool(value)
+        if self.enable == enable:
+            return  # avoid uneccesary serial commands
+        self._enable = enable
         if self._autosend:
             self.send_command()
 
@@ -90,7 +92,10 @@ class ThreewaySolenoidValve:
 
     @duty_cycle.setter
     def duty_cycle(self, value):
-        self._duty_cycle = int(clip(round(value), DUTY_MIN, DUTY_MAX))
+        duty = int(clip(round(value), self.DUTY_MIN, self.DUTY_MAX))
+        if self.duty_cycle == duty:
+            return  # avoid uneccesary serial commands
+        self._duty_cycle = duty
         if self._autosend:
             self.send_command()
 
@@ -100,7 +105,10 @@ class ThreewaySolenoidValve:
 
     @period.setter
     def period(self, value):
-        self._period = int(clip(round(value), PERIOD_MIN, PERIOD_MAX))
+        period = int(clip(round(value), self.PERIOD_MIN, self.PERIOD_MAX))
+        if self.period == period:
+            return  # avoid uneccesary serial commands
+        self._period = period
         if self._autosend:
             self.send_command()
 
