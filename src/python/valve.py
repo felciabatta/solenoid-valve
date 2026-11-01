@@ -1,13 +1,16 @@
 """Controlling an external Arduino-based valve."""
 
-import time
 from datetime import datetime
+from pathlib import Path
+from time import sleep
 
 from numpy import clip
 from pandas import DataFrame
 from pandas import concat as pdcat
 from serial import Serial
 
+from .logging import CSVLogger
+from .timer import Timer
 from .utils import get_port
 
 
@@ -29,6 +32,8 @@ class ThreewaySolenoidValve:
         serial=None,
         verbose=True,
         autosend=True,
+        outpath: Path | None = "./output",
+        timer: Timer | None = None,
     ) -> None:
         self.serial = serial
         self.addr = addr
@@ -38,8 +43,31 @@ class ThreewaySolenoidValve:
         self.verbose = verbose
         self.autosend = autosend
         self._autosend = self.autosend
-        self.send_command()
-        pass
+        self.send_request()
+        self.logger = CSVLogger(
+            outpath / "valve.csv",
+            [
+                "elapsed",
+                "datetime",
+                "address",
+                "enabled",
+                "duty_cycle",
+                "period",
+                "serial_request",
+                "serial_response",
+            ],
+        )
+        self.timer = timer
+
+    def __str__(self) -> str:
+        return self.pwm_command
+
+    def __enter__(self):
+        self.logger.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.logger.__exit__(exc_type, exc_val, exc_tb)
 
     @property
     def serial(self):
@@ -59,15 +87,18 @@ class ThreewaySolenoidValve:
 
     @addr.setter
     def addr(self, value):
+        """Simple valve address, starting from 1."""
         assert 1 <= value <= 4, "address must be in range 1–4"
         self._addr = int(value)
 
     @property
     def pin(self):
+        """Valve pin number on the Arduino Nano Every board."""
         return self.addr + 1
 
     @property
     def enable(self):
+        """Whether the valve is enabled or not."""
         return self._enable
 
     @enable.setter
@@ -77,11 +108,11 @@ class ThreewaySolenoidValve:
             return  # avoid uneccesary serial commands
         self._enable = enable
         if self._autosend:
-            self.send_command()
+            self.send_request()
 
     @property
     def duty_cycle(self):
-        """Duty cycle of the valve
+        """Duty-cycle of the PWM routine.
 
         ## Note
 
@@ -97,10 +128,11 @@ class ThreewaySolenoidValve:
             return  # avoid uneccesary serial commands
         self._duty_cycle = duty
         if self._autosend:
-            self.send_command()
+            self.send_request()
 
     @property
     def period(self):
+        """Time period of a full duty-cycle."""
         return self._period
 
     @period.setter
@@ -110,10 +142,11 @@ class ThreewaySolenoidValve:
             return  # avoid uneccesary serial commands
         self._period = period
         if self._autosend:
-            self.send_command()
+            self.send_request()
 
     @property
     def pwm(self):
+        """Tuple of all PWM parameters."""
         return (self.enable, self.duty_cycle, self.period)
 
     @pwm.setter
@@ -137,7 +170,7 @@ class ThreewaySolenoidValve:
 
         self._autosend = self.autosend
         if self._autosend:
-            self.send_command()
+            self.send_request()
 
     @property
     def pwm_command(self):
@@ -154,52 +187,22 @@ class ThreewaySolenoidValve:
         period = self.period
         return f"PWM{addr:03d} {enable:01d} {duty:03d} {period:05d};"
 
-    def send_command(self):
-        """Send a PWM command to the Arduino."""
-
-        cmd = self.pwm_command
-        self.current_request = cmd
-        cmd_encoded = cmd.encode()
-        print(f"[Sending PWM]: {cmd!r}")
-
-        bytes_written = self.serial.write(cmd_encoded)
-        if bytes_written != len(cmd_encoded):
-            raise RuntimeError("Command was not fully written")
-        self.serial.flush()  # wait to finish transmission
-        # self.log_datetime()
-
-        response = self.serial.read_all().decode()
-        print(f"[Arduino Response]:{"\n" + response if response else None}")
-        self.current_response = response
-        return self.current_response
-
-    @classmethod
-    def now(cls):
-        return datetime.now().astimezone()
-
     @property
-    def datetime(self):
-        return self._datetime
-
-    @datetime.setter
-    def datetime(self, value):
-        self._datetime = value
-
-    def log_datetime(self):
-        self.datetime = self.now()
-        return self.datetime
+    def encoded(self):
+        return self.encode()
 
     @property
     def current_request(self):
+        """Request string most recently written to serial buffer."""
         return self._current_request
 
     @current_request.setter
     def current_request(self, value: str):
-        # self.update_log(value)
         self._current_request = value
 
     @property
     def current_response(self):
+        """Response string most recently read from serial buffer."""
         return self._current_response
 
     @current_response.setter
@@ -208,18 +211,80 @@ class ThreewaySolenoidValve:
 
     @property
     def log(self):
+        """Log of serial requests as a DataFrame."""
         return self._log
 
-    def update_log(self, request):
-        row_new = dict(
-            datetime=[self.now()],
-            request_desc=[repr(request)],
-            request=[request],
-        )
+    @property
+    def datetime(self):
+        """Clock-time at the point recent command was executed."""
+        return self._datetime
+
+    @property
+    def elapsed(self):
+        """Time elapsed at the point recent command was executed."""
+        return self._elapsed
+
+    @classmethod
+    def now(cls):
+        return datetime.now().astimezone()
+
+    def send_request(self):
+        """Send a PWM request to the Arduino board."""
+
+        response = self.write()  # log_time automatically
+        self.current_request = str(self)
+        self.current_response = response
+        self.update_log()
+        return response
+
+    def write(self):
+        """Write PWM serial command and any response."""
+        print(f"[Sending PWM]: {self!s}")
+
+        bytes_written = self.serial.write(self.encoded)
+        if bytes_written != len(self.encoded):
+            raise RuntimeError("Command was not fully written")
+        self.log_time()
+        self.serial.flush()  # wait to finish transmission
+        sleep(0.05)
+        return self.read()
+
+    def read(self):
+        """Read response from serial buffer."""
+        response = self.serial.read_all().decode()
+        print(f"[Arduino Response]:{"\n" + response if response else None}")
+        self._response = response
+        return response
+
+    def encode(self):
+        return str(self).encode()
+
+    def update_log(self):
+        # PANDAS LOG
+        row_new = dict(datetime=[self.now()], request=[self.pwm_command])
         self._log = pdcat([self._log, DataFrame(row_new)], ignore_index=True)
         if self.verbose:
             print(self.log.iloc[-1:])
+
+        # CSV WRITER LOG
+        if self.logger.writer_active:
+            self.logger.write(
+                elapsed=self.elapsed,
+                datetime=self.datetime,
+                address=self.addr,
+                enabled=self.enable,
+                duty_cycle=self.duty_cycle,
+                period=self.period,
+                serial_request=repr(self.pwm_command),
+                serial_response=repr(self.current_response),
+            )
+
         return self.log
+
+    def log_time(self):
+        self._datetime = self.now()
+        tim = self.timer
+        self._elapsed = None if tim is None else tim.elapsed
 
 
 class ArduinoValveBoard:
@@ -229,7 +294,7 @@ class ArduinoValveBoard:
         # SET UP SERIAL CONNECTION TO ARDUINO
         self.com = get_port(com, description="Arduino Nano Every")
         self.serial = Serial(self.com, baudrate=9600, timeout=1)
-        time.sleep(5)  # Allow Arduino to initialize
+        sleep(5)  # Allow Arduino to initialize
         print(f"Connected to Arduino on {self.com}")
 
     def pwm_command(self, pin=2, is_active=True, duty_cycle=0, period=10000):
