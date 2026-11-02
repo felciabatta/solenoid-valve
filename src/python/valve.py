@@ -15,6 +15,12 @@ from .utils import get_port
 
 
 class ThreewaySolenoidValve:
+    _verb = False
+    _enable = None
+    _duty_cycle = None
+    _period = None
+    timer = None
+
     _recent_request = ""
     _recent_response = ""
     _autosend = False
@@ -32,21 +38,12 @@ class ThreewaySolenoidValve:
         serial=None,
         verbose=True,
         autosend=True,
-        outpath: Path | None = "./output",
+        outdir: Path | str = "./output",
         timer: Timer | None = None,
     ) -> None:
-        self.serial = serial
-        self.addr = addr
-        self.enable = enable
-        self.duty_cycle = duty_cycle
-        self.period = period
-        self.verbose = verbose
-        self.autosend = autosend
-        self._autosend = self.autosend
-        self._written = False
-        self.send_request()
+        self.timer = timer
         self.logger = CSVLogger(
-            outpath / "valve.csv",
+            Path(outdir) / "valve.csv",
             [
                 "elapsed",
                 "datetime",
@@ -58,7 +55,19 @@ class ThreewaySolenoidValve:
                 "serial_response",
             ],
         )
-        self.timer = timer
+        self._log = DataFrame(columns=["datetime", "request"])
+        self.verbose = verbose
+        self.serial = serial
+
+        self.addr = addr
+        self.enable = enable
+        self.duty_cycle = duty_cycle
+        self.period = period
+
+        self.autosend = autosend
+        self._autosend = self.autosend
+        self._written = False
+        self.send_request()
 
     def __str__(self) -> str:
         return self.pwm_command
@@ -79,8 +88,10 @@ class ThreewaySolenoidValve:
         self._serial = Serial(
             get_port(com, description="Arduino Nano Every"),
             9600,
-            timeout=2,
+            timeout=3,
         )
+        sleep(0.1)
+        self.read()  # read any initialisation messages
 
     @property
     def addr(self) -> int:
@@ -98,13 +109,27 @@ class ThreewaySolenoidValve:
         return self.addr + 1
 
     @property
-    def enable(self) -> bool:
+    def verb(self) -> bool | None:
+        """Whether the valve reponse is verbose."""
+        return self._verb
+
+    @verb.setter
+    def verb(self, value):
+        self._written = False
+        verb = bool(value)
+        if self.verb == verb:
+            return  # avoid uneccesary serial commands
+        self._verb = verb
+        if self._autosend:
+            self.send_request()
+
+    @property
+    def enable(self) -> bool | None:
         """Whether the valve is enabled or not."""
         return self._enable
 
     @enable.setter
     def enable(self, value):
-
         self._written = False
         enable = bool(value)
         if self.enable == enable:
@@ -114,7 +139,7 @@ class ThreewaySolenoidValve:
             self.send_request()
 
     @property
-    def duty_cycle(self) -> int:
+    def duty_cycle(self) -> int | None:
         """Duty-cycle of the PWM routine.
 
         ## Note
@@ -136,7 +161,7 @@ class ThreewaySolenoidValve:
             self.send_request()
 
     @property
-    def period(self) -> int:
+    def period(self) -> int | None:
         """Time period of a full duty-cycle."""
         return self._period
 
@@ -183,18 +208,21 @@ class ThreewaySolenoidValve:
 
     @property
     def pwm_command(self) -> str:
-        """Returned formatted PWM command: `"PWMppp b ddd rrrrr;"`
+        """Returned formatted PWM command: `"PWMp b ddd rrrrr;"`
 
-        - ppp = pin {2,3,4,5}
+        - i = id {1,2,3,4}
         - b = enable
         - ddd = duty cycle [0, 100]
         - rrrrr = period [100, 10000]
         """
+        verb = self.verb
         addr = self.addr
         enable = self.enable
         duty = self.duty_cycle
         period = self.period
-        return f"PWM{addr:03d} {enable:01d} {duty:03d} {period:05d};"
+        return (
+            f"PWM{addr:01d} {verb:01d} {enable:01d} {duty:03d} {period:05d};"
+        )
 
     @property
     def encoded(self):
@@ -247,7 +275,8 @@ class ThreewaySolenoidValve:
 
     def write(self):
         """Write PWM serial command and any response."""
-        print(f"[Sending PWM]: {self!s}")
+        if self.verbose:
+            print(f"[Sending PWM]: {self!s}")
 
         bytes_written = self.serial.write(self.encoded)
         if bytes_written != len(self.encoded):
@@ -255,13 +284,16 @@ class ThreewaySolenoidValve:
         self.log_time()
         self.serial.flush()  # wait to finish transmission
         self._written = True
-        sleep(0.05)
+        sleep(0.2)
         return self.read()
 
     def read(self):
         """Read response from serial buffer."""
         response = self.serial.read_all().decode()
-        print(f"[Arduino Response]:{"\n" + response if response else None}")
+        if self.verbose:
+            print(
+                f"[Arduino Response]: {"\n" + response if response else None}"
+            )
         self._response = response
         return response
 
@@ -278,7 +310,7 @@ class ThreewaySolenoidValve:
         # CSV WRITER LOG
         if self.logger.writer_active:
             self.logger.write(
-                elapsed=self.elapsed,
+                elapsed=self.elapsed if self.timer else None,
                 datetime=self.datetime,
                 address=self.addr,
                 enabled=self.enable,
