@@ -15,8 +15,8 @@ from .utils import get_port
 
 
 class ThreewaySolenoidValve:
-    _current_request = ""
-    _current_response = ""
+    _recent_request = ""
+    _recent_response = ""
     _autosend = False
     DUTY_MIN = 0
     DUTY_MAX = 100
@@ -43,6 +43,7 @@ class ThreewaySolenoidValve:
         self.verbose = verbose
         self.autosend = autosend
         self._autosend = self.autosend
+        self._written = False
         self.send_request()
         self.logger = CSVLogger(
             outpath / "valve.csv",
@@ -82,7 +83,7 @@ class ThreewaySolenoidValve:
         )
 
     @property
-    def addr(self):
+    def addr(self) -> int:
         return self._addr
 
     @addr.setter
@@ -92,17 +93,19 @@ class ThreewaySolenoidValve:
         self._addr = int(value)
 
     @property
-    def pin(self):
+    def pin(self) -> int:
         """Valve pin number on the Arduino Nano Every board."""
         return self.addr + 1
 
     @property
-    def enable(self):
+    def enable(self) -> bool:
         """Whether the valve is enabled or not."""
         return self._enable
 
     @enable.setter
     def enable(self, value):
+
+        self._written = False
         enable = bool(value)
         if self.enable == enable:
             return  # avoid uneccesary serial commands
@@ -111,7 +114,7 @@ class ThreewaySolenoidValve:
             self.send_request()
 
     @property
-    def duty_cycle(self):
+    def duty_cycle(self) -> int:
         """Duty-cycle of the PWM routine.
 
         ## Note
@@ -123,6 +126,8 @@ class ThreewaySolenoidValve:
 
     @duty_cycle.setter
     def duty_cycle(self, value):
+        self._written = False
+
         duty = int(clip(round(value), self.DUTY_MIN, self.DUTY_MAX))
         if self.duty_cycle == duty:
             return  # avoid uneccesary serial commands
@@ -131,12 +136,14 @@ class ThreewaySolenoidValve:
             self.send_request()
 
     @property
-    def period(self):
+    def period(self) -> int:
         """Time period of a full duty-cycle."""
         return self._period
 
     @period.setter
     def period(self, value):
+        self._written = False
+
         period = int(clip(round(value), self.PERIOD_MIN, self.PERIOD_MAX))
         if self.period == period:
             return  # avoid uneccesary serial commands
@@ -145,7 +152,7 @@ class ThreewaySolenoidValve:
             self.send_request()
 
     @property
-    def pwm(self):
+    def pwm(self) -> tuple:
         """Tuple of all PWM parameters."""
         return (self.enable, self.duty_cycle, self.period)
 
@@ -157,6 +164,8 @@ class ThreewaySolenoidValve:
 
             valve.pwm = (True, 90, 5000)
         """
+        self._written = False
+
         if len(value) not in {3, 4}:
             print(f"Warning: ignoring unknown request `valve.pwm = {value!r}`")
             return
@@ -173,7 +182,7 @@ class ThreewaySolenoidValve:
             self.send_request()
 
     @property
-    def pwm_command(self):
+    def pwm_command(self) -> str:
         """Returned formatted PWM command: `"PWMppp b ddd rrrrr;"`
 
         - ppp = pin {2,3,4,5}
@@ -192,22 +201,22 @@ class ThreewaySolenoidValve:
         return self.encode()
 
     @property
-    def current_request(self):
+    def recent_request(self):
         """Request string most recently written to serial buffer."""
-        return self._current_request
+        return self._recent_request
 
-    @current_request.setter
-    def current_request(self, value: str):
-        self._current_request = value
+    @recent_request.setter
+    def recent_request(self, value: str):
+        self._recent_request = value
 
     @property
-    def current_response(self):
+    def recent_response(self):
         """Response string most recently read from serial buffer."""
-        return self._current_response
+        return self._recent_response
 
-    @current_response.setter
-    def current_response(self, value: str):
-        self._current_response = value
+    @recent_response.setter
+    def recent_response(self, value: str):
+        self._recent_response = value
 
     @property
     def log(self):
@@ -230,10 +239,9 @@ class ThreewaySolenoidValve:
 
     def send_request(self):
         """Send a PWM request to the Arduino board."""
-
         response = self.write()  # log_time automatically
-        self.current_request = str(self)
-        self.current_response = response
+        self.recent_response = response
+        self.recent_request = str(self)
         self.update_log()
         return response
 
@@ -246,6 +254,7 @@ class ThreewaySolenoidValve:
             raise RuntimeError("Command was not fully written")
         self.log_time()
         self.serial.flush()  # wait to finish transmission
+        self._written = True
         sleep(0.05)
         return self.read()
 
@@ -276,7 +285,7 @@ class ThreewaySolenoidValve:
                 duty_cycle=self.duty_cycle,
                 period=self.period,
                 serial_request=repr(self.pwm_command),
-                serial_response=repr(self.current_response),
+                serial_response=repr(self.recent_response),
             )
 
         return self.log
