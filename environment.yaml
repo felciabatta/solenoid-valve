@@ -6,6 +6,7 @@ dependencies:
   - matplotlib
   - scipy
   - pip
+  - pandas
   - numpy
   - ipython
   - jupyter
@@ -25,4 +26,3 @@ dependencies:
     - torchvision
     - keras
     - delta-microscopy[torch-gpu]
-# prefix: ~/miniconda3/envs/cbc
