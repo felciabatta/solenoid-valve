@@ -3,24 +3,25 @@ channels:
   - defaults
   - conda-forge
 dependencies:
-  - matplotlib
-  - scipy
-  - pip
-  - pandas
-  - numpy
-  - ipython
-  - jupyter
   - python=3.13  # due to clash with scikit-image sub-dependency
-  - ipykernel
+  - numpy
+  - matplotlib
+  - colour-science
   - pyserial
   - xmltodict
+  - pandas
+  - regex
   - liffile
+  - pyvips
+  - rich
+  - scipy
+  - ipython
+  - jupyter
+  - ipykernel
   - isort
   - black
   - flake8
-  - regex
-  - pyvips
-  - rich
+  - pip
   - pip:
     - torch
     - torchvision
