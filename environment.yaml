@@ -13,6 +13,8 @@ dependencies:
   - regex
   - liffile
   - pyvips
+  - pypng
+  - pikepdf
   - rich
   - scipy
   - ipython
