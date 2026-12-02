@@ -45,7 +45,10 @@ class TimeDelta(timedelta):
     __rmul__ = __mul__
 
     def __truediv__(self, value):
-        return super().__truediv__(value)
+        if isinstance(value, (timedelta, TimeDelta)):
+            return super().__truediv__(value)
+        else:
+            return self.from_timedelta(super().__truediv__(value))
 
     def __mod__(self, value):
         return self.from_timedelta(super().__mod__(value))
@@ -162,6 +165,20 @@ class PulseWidthModulationTimer(Timer):
 
         super().__init__()
 
+    def __str__(self) -> str:
+        s = (
+            "PulseWidthModulationTimer with\n"
+            f"-     Period: {self.period.total_hours():.1f} hours\n"
+            f"- Duty-cycle: {self.duty_cycle:.1f}% "
+            f"(HI for {self.pulse_duration.total_hours():.2f} hours)\n"
+            f"-    #Cycles: {self.ncycles}\n"
+        )
+        if self.duration is None:
+            s += "-   Duration: None\n"
+        else:
+            s += f"-   Duration: {self.duration.total_hours():.1f}\n"
+        return s
+
     @property
     def ncycles(self) -> int | None:
         return self._ncycles
@@ -194,8 +211,12 @@ class PulseWidthModulationTimer(Timer):
         return self.period_elapsed / self.period * 100
 
     @property
-    def current_cycle(self) -> int:
+    def completed_cycles(self) -> int:
         return self.elapsed // self.period
+
+    @property
+    def current_cycle(self) -> int:
+        return self.completed_cycles + 1
 
     @property
     def pulse(self) -> bool:
