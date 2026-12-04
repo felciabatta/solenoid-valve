@@ -1,10 +1,7 @@
 """Utility functions for CBC"""
 
-from pathlib import Path
 from time import sleep
 
-import xmltodict
-import yaml
 from rich.progress import Progress
 from serial.tools import list_ports
 
@@ -13,18 +10,6 @@ DIR_DEFAULT = "~/Desktop/MM-Images"
 
 def parse_none(arg, default):
     return default if arg is None else arg
-
-
-def parse_metadata(path, save_yaml=False):
-    """Parse Leica LAS X .xlif (.xml) metadata files"""
-    path = Path(path)
-    data = xmltodict.parse(path.read_text())
-    data = data["LMSDataContainerHeader"]["Element"]
-    path_out = path.with_suffix(".yaml")
-    yaml_str = yaml.dump(data, sort_keys=False)
-    if save_yaml:
-        path_out.write_text(yaml_str)
-    return yaml_str
 
 
 def get_port(com=None, description=None):
