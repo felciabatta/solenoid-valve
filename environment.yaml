@@ -1,33 +1,15 @@
-name: cbc
+name: solenoid-valve
 channels:
   - defaults
   - conda-forge
 dependencies:
-  - python=3.13  # due to clash with scikit-image sub-dependency
+  - python=3.13 # due to clash with scikit-image sub-dependency
   - focaccia
-  - regloicc
   - numpy
-  - matplotlib
-  - colour-science
   - pyserial
-  - xmltodict
   - pandas
-  - regex
-  - liffile
-  - pyvips
-  - pypng
-  - pikepdf
-  - rich
-  - scipy
-  - ipython
-  - jupyter
-  - ipykernel
-  - isort
-  - black
-  - flake8
-  - pip
-  - pip:
-    - torch
-    - torchvision
-    - keras
-    - delta-microscopy[torch-gpu]
+  # - ipython
+  # - ipykernel
+  # - isort
+  # - black
+  # - flake8
