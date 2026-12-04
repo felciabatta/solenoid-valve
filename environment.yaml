@@ -4,6 +4,8 @@ channels:
   - conda-forge
 dependencies:
   - python=3.13  # due to clash with scikit-image sub-dependency
+  - focaccia
+  - regloicc
   - numpy
   - matplotlib
   - colour-science
