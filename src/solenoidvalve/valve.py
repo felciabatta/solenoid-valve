@@ -5,7 +5,7 @@ from pathlib import Path
 from time import sleep
 
 from focaccia.logging import CSVLogger
-from focaccia.timer import Timer
+from focaccia.timing import Timer
 from focaccia.utils import get_port
 from numpy import clip
 from pandas import DataFrame
